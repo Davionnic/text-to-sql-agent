@@ -1,0 +1,15 @@
+# secrets and local env
+.env
+.env.local
+.env.*.local
+
+# virtualenvs and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Streamlit secrets (keep out even if unused)
+.streamlit/secrets.toml
