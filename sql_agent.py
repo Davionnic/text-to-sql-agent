@@ -1,6 +1,9 @@
+import argparse
 import os
 import re
 import sqlite3
+import sys
+import time
 import pandas as pd
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
@@ -23,6 +26,18 @@ Rules:
 prompt = ChatPromptTemplate.from_messages([
     ("system", SYSTEM_PROMPT),
     ("human", "{question}"),
+])
+
+# Used once when a generated query fails: the model gets its SQL and the error
+# back and is asked for a corrected query.
+RETRY_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", SYSTEM_PROMPT),
+    ("human", "{question}"),
+    ("ai", "{failed_sql}"),
+    ("human",
+     "That query failed with this error:\n{error}\n\n"
+     "Write a corrected SQLite query that answers the question above. "
+     "Return only the SQL, no explanation."),
 ])
 
 MODEL_NAME = "openai/gpt-oss-20b"
@@ -142,13 +157,104 @@ def run_sql(sql):
         conn.close()
 
 
-def main():
+def get_retry_chain():
+    """Build the chain that fixes a failed query. Only called when a retry is needed."""
+    llm = ChatGroq(model=MODEL_NAME, temperature=0)
+    return RETRY_PROMPT | llm
+
+
+def fix_sql(question, schema, failed_sql, error, chain=None):
+    chain = chain or get_retry_chain()
+    response = chain.invoke({
+        "schema": schema,
+        "question": question,
+        "failed_sql": failed_sql,
+        "error": str(error),
+    })
+    return clean_sql(response.content)
+
+
+def answer_question(question, schema, chain=None, retry_chain=None, csv_path=None, out=None):
+    """Generate SQL for one question, run it, and print the result.
+
+    If the query fails (bad SQL or a blocked non-SELECT statement), the failed
+    SQL and the error are sent back to the model once for a corrected query.
+    Prints the SQL, the rows, the row count and the query execution time, and
+    writes the rows to csv_path if given. Returns True if a query succeeded.
+    """
+    out = out or sys.stdout
+
+    def say(text=""):
+        print(text, file=out)
+
+    try:
+        sql = generate_sql(question, schema, chain)
+    except Exception as e:
+        say(f"Could not generate SQL: {e}")
+        return False
+    say(f"\nSQL:\n{sql}\n")
+
+    start = time.perf_counter()
+    try:
+        df = run_sql(sql)
+    except Exception as e:
+        label = "Blocked" if isinstance(e, UnsafeQueryError) else "Query failed"
+        say(f"{label}: {e}")
+        say("Asking the model to fix the query...")
+        try:
+            sql = fix_sql(question, schema, sql, e, retry_chain)
+        except Exception as retry_error:
+            say(f"Could not generate SQL: {retry_error}")
+            return False
+        say(f"\nSQL (retry):\n{sql}\n")
+        start = time.perf_counter()
+        try:
+            df = run_sql(sql)
+        except UnsafeQueryError as retry_error:
+            say(f"Blocked: {retry_error}")
+            return False
+        except Exception as retry_error:
+            say(f"Query failed: {retry_error}")
+            return False
+    elapsed = time.perf_counter() - start
+
+    say(df.to_string(index=False) if not df.empty else "(no rows)")
+    rows = "row" if len(df) == 1 else "rows"
+    say(f"\n{len(df)} {rows} in {elapsed * 1000:.1f} ms")
+
+    if csv_path:
+        try:
+            df.to_csv(csv_path, index=False)
+        except OSError as e:
+            say(f"Could not write CSV to {csv_path}: {e}")
+            return False
+        say(f"Saved results to {csv_path}")
+    return True
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Ask questions about the Chinook database in plain English."
+    )
+    parser.add_argument(
+        "-q", "--question",
+        help="ask one question, print the answer and exit (non-interactive mode)",
+    )
+    parser.add_argument(
+        "--csv", metavar="PATH",
+        help="save the result rows to a CSV file",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
     if not os.getenv("GROQ_API_KEY"):
         print("GROQ_API_KEY not found. Check that .env exists and is saved as UTF-8.")
-        return
+        return 0
     if not DB_PATH.exists():
         print(f"Database not found at {DB_PATH}")
-        return
+        return 1
 
     conn = connect_read_only(enforce_select_only=False)
     try:
@@ -156,6 +262,13 @@ def main():
     finally:
         conn.close()
     chain = get_chain()
+
+    if args.question is not None:
+        question = args.question.strip()
+        if not question:
+            print("The question is empty.")
+            return 1
+        return 0 if answer_question(question, schema, chain, csv_path=args.csv) else 1
 
     print("Ask about the Chinook music store. Type 'exit' to quit.\n")
     while True:
@@ -169,20 +282,9 @@ def main():
         if not question:
             continue
 
-        try:
-            sql = generate_sql(question, schema, chain)
-        except Exception as e:
-            print(f"Could not generate SQL: {e}\n")
-            continue
-        print(f"\nSQL:\n{sql}\n")
-
-        try:
-            print(run_sql(sql), "\n")
-        except UnsafeQueryError as e:
-            print(f"Blocked: {e}\n")
-        except Exception as e:
-            print(f"Query failed: {e}\n")
-
+        answer_question(question, schema, chain, csv_path=args.csv)
+        print()
+    return 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
