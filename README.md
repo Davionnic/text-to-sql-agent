@@ -57,13 +57,16 @@ Get a free Groq API key at https://console.groq.com/
 ## Command-line options
 
 ```
-usage: sql_agent.py [-h] [-q QUESTION] [--csv PATH]
+usage: sql_agent.py [-h] [-q QUESTION] [--csv PATH] [--json PATH]
+                    [--timeout SECONDS]
 ```
 
 | Option | What it does |
 | --- | --- |
 | `-q`, `--question QUESTION` | Ask one question, print the answer and exit. Without it, the agent runs interactively. |
 | `--csv PATH` | Save the result rows to a CSV file (no index column). Works in both modes; in interactive mode each answer overwrites the file. |
+| `--json PATH` | Save the result rows to a JSON file as a list of row objects, for example `[{"artist": "U2", "tracks": 135}]`. Works in both modes and can be combined with `--csv`. |
+| `--timeout SECONDS` | Stop a query that runs longer than this many seconds. There is no limit by default. The value must be a positive number. |
 | `-h`, `--help` | Show the help message. |
 
 In non-interactive mode the exit code is `0` when a query succeeded and `1` when it failed, the question was empty, or the database was not found, so it can be used in scripts.
@@ -116,3 +119,28 @@ python -m unittest discover -s tests -v
 ```
 
 They cover SQL cleanup, the read-only checks, real queries against Chinook, and importing the agent without an API key. `tests/test_cli_and_retry.py` uses fake chains to cover the command-line options, non-interactive exit codes, CSV export, the row count and timing output, and the one-shot retry.
+
+## JSON export and query timeout
+
+`--json PATH` writes the result rows as a JSON array of objects, one object per
+row, with the column names as keys. Names with accents are kept readable instead
+of being escaped. Like the CSV export, no file is written when the query fails.
+
+```bash
+python sql_agent.py -q "Which 5 artists have the most tracks?" --json top_artists.json
+```
+
+`--timeout SECONDS` protects against a generated query that takes too long, for
+example one that joins large tables without a useful condition. SQLite checks the
+time while the query runs and stops it once the limit is passed. The agent then
+prints `Timed out:` with the limit and does not retry, because a corrected query
+could be just as slow. In non-interactive mode the exit code is `1`.
+
+```bash
+python sql_agent.py -q "List every track with its invoice lines" --timeout 5
+```
+
+The timeout uses SQLite's progress handler and keeps the same read-only checks.
+
+`tests/test_json_and_timeout.py` covers the JSON export, the timeout, and both
+options on the command line, using fake chains.

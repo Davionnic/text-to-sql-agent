@@ -148,11 +148,43 @@ def generate_sql(question, schema, chain=None):
     return clean_sql(response.content)
 
 
-def run_sql(sql):
+class QueryTimeoutError(RuntimeError):
+    """Raised when a query runs longer than the allowed time."""
+
+
+# How often SQLite calls the progress handler while a query runs (in VM instructions).
+_PROGRESS_STEPS = 1000
+
+
+def run_sql(sql, timeout=None):
+    """Run a read-only query and return the rows as a DataFrame.
+
+    If timeout is a number of seconds, SQLite stops the query once it has run
+    longer than that and QueryTimeoutError is raised. timeout=None means no limit.
+    """
     sql = validate_read_only(sql)
     conn = connect_read_only()
+    timed_out = False
     try:
-        return pd.read_sql_query(sql, conn)
+        if timeout is not None:
+            deadline = time.monotonic() + timeout
+
+            def stop_if_late():
+                nonlocal timed_out
+                if time.monotonic() > deadline:
+                    timed_out = True
+                    return 1  # non-zero interrupts the query
+                return 0
+
+            conn.set_progress_handler(stop_if_late, _PROGRESS_STEPS)
+        try:
+            return pd.read_sql_query(sql, conn)
+        except Exception as e:
+            if timed_out:
+                raise QueryTimeoutError(
+                    f"The query ran longer than {timeout:g} seconds and was stopped."
+                ) from e
+            raise
     finally:
         conn.close()
 
@@ -174,13 +206,17 @@ def fix_sql(question, schema, failed_sql, error, chain=None):
     return clean_sql(response.content)
 
 
-def answer_question(question, schema, chain=None, retry_chain=None, csv_path=None, out=None):
+def answer_question(question, schema, chain=None, retry_chain=None, csv_path=None, out=None,
+                    json_path=None, timeout=None):
     """Generate SQL for one question, run it, and print the result.
 
     If the query fails (bad SQL or a blocked non-SELECT statement), the failed
     SQL and the error are sent back to the model once for a corrected query.
     Prints the SQL, the rows, the row count and the query execution time, and
-    writes the rows to csv_path if given. Returns True if a query succeeded.
+    writes the rows to csv_path and/or json_path if given. timeout limits how
+    long each query may run, in seconds. A query stopped by the timeout is not
+    retried, because the corrected query could be just as slow.
+    Returns True if a query succeeded.
     """
     out = out or sys.stdout
 
@@ -196,7 +232,10 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
 
     start = time.perf_counter()
     try:
-        df = run_sql(sql)
+        df = run_sql(sql, timeout)
+    except QueryTimeoutError as e:
+        say(f"Timed out: {e}")
+        return False
     except Exception as e:
         label = "Blocked" if isinstance(e, UnsafeQueryError) else "Query failed"
         say(f"{label}: {e}")
@@ -209,7 +248,10 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
         say(f"\nSQL (retry):\n{sql}\n")
         start = time.perf_counter()
         try:
-            df = run_sql(sql)
+            df = run_sql(sql, timeout)
+        except QueryTimeoutError as retry_error:
+            say(f"Timed out: {retry_error}")
+            return False
         except UnsafeQueryError as retry_error:
             say(f"Blocked: {retry_error}")
             return False
@@ -229,7 +271,27 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
             say(f"Could not write CSV to {csv_path}: {e}")
             return False
         say(f"Saved results to {csv_path}")
+
+    if json_path:
+        try:
+            # orient="records" writes a list of row objects; force_ascii=False
+            # keeps names with accents readable.
+            df.to_json(json_path, orient="records", indent=2, force_ascii=False)
+        except (OSError, ValueError) as e:
+            say(f"Could not write JSON to {json_path}: {e}")
+            return False
+        say(f"Saved results to {json_path}")
     return True
+
+
+def positive_seconds(value):
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a number of seconds")
+    if not seconds > 0 or seconds == float("inf"):
+        raise argparse.ArgumentTypeError("the timeout must be a positive number of seconds")
+    return seconds
 
 
 def parse_args(argv=None):
@@ -243,6 +305,14 @@ def parse_args(argv=None):
     parser.add_argument(
         "--csv", metavar="PATH",
         help="save the result rows to a CSV file",
+    )
+    parser.add_argument(
+        "--json", metavar="PATH",
+        help="save the result rows to a JSON file (a list of row objects)",
+    )
+    parser.add_argument(
+        "--timeout", metavar="SECONDS", type=positive_seconds,
+        help="stop a query that runs longer than this many seconds (no limit by default)",
     )
     return parser.parse_args(argv)
 
@@ -268,7 +338,11 @@ def main(argv=None):
         if not question:
             print("The question is empty.")
             return 1
-        return 0 if answer_question(question, schema, chain, csv_path=args.csv) else 1
+        ok = answer_question(
+            question, schema, chain, csv_path=args.csv,
+            json_path=args.json, timeout=args.timeout,
+        )
+        return 0 if ok else 1
 
     print("Ask about the Chinook music store. Type 'exit' to quit.\n")
     while True:
@@ -282,7 +356,10 @@ def main(argv=None):
         if not question:
             continue
 
-        answer_question(question, schema, chain, csv_path=args.csv)
+        answer_question(
+            question, schema, chain, csv_path=args.csv,
+            json_path=args.json, timeout=args.timeout,
+        )
         print()
     return 0
 
