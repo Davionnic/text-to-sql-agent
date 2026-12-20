@@ -158,14 +158,14 @@ class QueryTimeoutError(RuntimeError):
 _PROGRESS_STEPS = 1000
 
 
-def run_sql(sql, timeout=None):
+def run_sql(sql, timeout=None, db_path=None):
     """Run a read-only query and return the rows as a DataFrame.
 
     If timeout is a number of seconds, SQLite stops the query once it has run
     longer than that and QueryTimeoutError is raised. timeout=None means no limit.
     """
     sql = validate_read_only(sql)
-    conn = connect_read_only()
+    conn = connect_read_only(DB_PATH if db_path is None else db_path)
     timed_out = False
     try:
         if timeout is not None:

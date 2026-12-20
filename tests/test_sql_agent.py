@@ -150,6 +150,21 @@ class RunSqlTests(unittest.TestCase):
         with self.assertRaises(Exception):
             run_sql("SELECT NoSuchColumn FROM Artist")
 
+    def test_run_sql_accepts_custom_db_path(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            custom_db = Path(tmp) / "custom.db"
+            conn = sqlite3.connect(custom_db)
+            try:
+                conn.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)")
+                conn.execute("INSERT INTO notes (body) VALUES ('hello')")
+                conn.commit()
+            finally:
+                conn.close()
+            df = run_sql("SELECT body FROM notes", db_path=custom_db)
+            self.assertEqual(df["body"].tolist(), ["hello"])
+
 
 class GenerateSqlTests(unittest.TestCase):
     def test_generate_sql_cleans_model_output(self):
