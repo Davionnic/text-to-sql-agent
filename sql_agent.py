@@ -314,11 +314,25 @@ def parse_args(argv=None):
         "--timeout", metavar="SECONDS", type=positive_seconds,
         help="stop a query that runs longer than this many seconds (no limit by default)",
     )
+    parser.add_argument(
+        "--schema", action="store_true",
+        help="print the database schema and exit (no API key required)",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.schema:
+        if not DB_PATH.exists():
+            print(f"Database not found at {DB_PATH}")
+            return 1
+        conn = connect_read_only(enforce_select_only=False)
+        try:
+            print(get_schema(conn))
+        finally:
+            conn.close()
+        return 0
     if not os.getenv("GROQ_API_KEY"):
         print("GROQ_API_KEY not found. Check that .env exists and is saved as UTF-8.")
         return 0

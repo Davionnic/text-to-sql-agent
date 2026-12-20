@@ -246,6 +246,16 @@ class MainTests(unittest.TestCase):
         self.assertIn("1 row in", output)
         self.assertEqual(chain.calls[0]["question"], "How many albums?")
 
+    def test_schema_flag_works_without_api_key(self):
+        out = io.StringIO()
+        env = {k: v for k, v in os.environ.items() if k != "GROQ_API_KEY"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                contextlib.redirect_stdout(out):
+            code = sql_agent.main(["--schema"])
+        self.assertEqual(code, 0)
+        self.assertIn("Artist(", out.getvalue())
+        self.assertIn("Track(", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
