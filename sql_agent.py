@@ -76,6 +76,8 @@ def get_chain():
 
 
 def clean_sql(text):
+    if not isinstance(text, str):
+        return ""
     match = re.search(r"```(?:sql)?\s*(.*?)```", text, re.DOTALL | re.IGNORECASE)
     if match:
         text = match.group(1)

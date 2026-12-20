@@ -38,6 +38,10 @@ class CleanSqlTests(unittest.TestCase):
     def test_plain_code_fence_is_removed(self):
         self.assertEqual(clean_sql("```\nSELECT 1\n```"), "SELECT 1")
 
+    def test_non_string_content_returns_empty_string(self):
+        self.assertEqual(clean_sql(None), "")
+        self.assertEqual(clean_sql(["SELECT 1"]), "")
+
 
 class ValidateReadOnlyTests(unittest.TestCase):
     def test_select_is_allowed(self):
