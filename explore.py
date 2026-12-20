@@ -21,31 +21,32 @@ def get_schema(conn):
 def main():
     if not DB_PATH.exists():
         print(f"DB not found at {DB_PATH}")
-        return
+        return 1
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(f"{DB_PATH.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        print("=== TABLES + ROW COUNTS ===")
+        for table in get_tables(conn):
+            count = conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            print(f"{table:<15} {count} rows")
 
-    print("=== TABLES + ROW COUNTS ===")
-    for table in get_tables(conn):
-        count = conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
-        print(f"{table:<15} {count} rows")
+        print("\n=== SCHEMA (this is what the LLM will see) ===")
+        print(get_schema(conn))
 
-    print("\n=== SCHEMA (this is what the LLM will see) ===")
-    print(get_schema(conn))
-
-    print("\n=== SAMPLE QUERY: top 5 artists by number of tracks ===")
-    sql = """
-    SELECT ar.Name AS artist, COUNT(t.TrackId) AS tracks
-    FROM Artist ar
-    JOIN Album al ON al.ArtistId = ar.ArtistId
-    JOIN Track t ON t.AlbumId = al.AlbumId
-    GROUP BY ar.Name
-    ORDER BY tracks DESC
-    LIMIT 5
-    """
-    print(pd.read_sql_query(sql, conn))
-
-    conn.close()
+        print("\n=== SAMPLE QUERY: top 5 artists by number of tracks ===")
+        sql = """
+        SELECT ar.Name AS artist, COUNT(t.TrackId) AS tracks
+        FROM Artist ar
+        JOIN Album al ON al.ArtistId = ar.ArtistId
+        JOIN Track t ON t.AlbumId = al.AlbumId
+        GROUP BY ar.Name
+        ORDER BY tracks DESC
+        LIMIT 5
+        """
+        print(pd.read_sql_query(sql, conn))
+    finally:
+        conn.close()
+    return 0
 
 if __name__ == "__main__":
     main()
