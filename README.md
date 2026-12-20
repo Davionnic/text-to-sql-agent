@@ -58,7 +58,7 @@ Get a free Groq API key at https://console.groq.com/
 
 ```
 usage: sql_agent.py [-h] [-q QUESTION] [--csv PATH] [--json PATH]
-                    [--timeout SECONDS]
+                    [--timeout SECONDS] [--schema]
 ```
 
 | Option | What it does |
@@ -67,6 +67,7 @@ usage: sql_agent.py [-h] [-q QUESTION] [--csv PATH] [--json PATH]
 | `--csv PATH` | Save the result rows to a CSV file (no index column). Works in both modes; in interactive mode each answer overwrites the file. |
 | `--json PATH` | Save the result rows to a JSON file as a list of row objects, for example `[{"artist": "U2", "tracks": 135}]`. Works in both modes and can be combined with `--csv`. |
 | `--timeout SECONDS` | Stop a query that runs longer than this many seconds. There is no limit by default. The value must be a positive number. |
+| `--schema` | Print the database schema and exit without requiring `GROQ_API_KEY`. |
 | `-h`, `--help` | Show the help message. |
 
 In non-interactive mode the exit code is `0` when a query succeeded and `1` when it failed, the question was empty, or the database was not found, so it can be used in scripts.
@@ -143,4 +144,6 @@ python sql_agent.py -q "List every track with its invoice lines" --timeout 5
 The timeout uses SQLite's progress handler and keeps the same read-only checks.
 
 `tests/test_json_and_timeout.py` covers the JSON export, the timeout, and both
-options on the command line, using fake chains.
+options on the command line, using fake chains. `tests/test_explore.py` verifies
+that `explore.py` opens the database read-only, closes the connection on error,
+and leaves `chinook.db` unchanged.
