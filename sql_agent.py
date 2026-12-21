@@ -1,5 +1,7 @@
 import argparse
+import math
 import os
+from pathlib import Path
 import re
 import sqlite3
 import sys
@@ -60,6 +62,7 @@ _SQL_TOKEN_RE = re.compile(
     r"|'(?:[^']|'')*'"
     r'|"(?:[^"]|"")*"'
     r"|\[[^\]]*\]"
+    r"|`(?:[^`]|``)*`"
     r"|.",
     re.DOTALL,
 )
@@ -136,7 +139,7 @@ def connect_read_only(db_path=DB_PATH, enforce_select_only=True):
     reading the schema with PRAGMA table_info; the file is still opened
     read-only.
     """
-    uri = db_path.resolve().as_uri() + "?mode=ro"
+    uri = Path(db_path).resolve().as_uri() + "?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
     if not enforce_select_only:
         return conn
@@ -164,6 +167,8 @@ def run_sql(sql, timeout=None, db_path=None):
     If timeout is a number of seconds, SQLite stops the query once it has run
     longer than that and QueryTimeoutError is raised. timeout=None means no limit.
     """
+    if timeout is not None and (isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0):
+        raise ValueError("timeout must be a positive finite number of seconds.")
     sql = validate_read_only(sql)
     conn = connect_read_only(DB_PATH if db_path is None else db_path)
     timed_out = False
@@ -337,7 +342,7 @@ def main(argv=None):
         return 0
     if not os.getenv("GROQ_API_KEY"):
         print("GROQ_API_KEY not found. Check that .env exists and is saved as UTF-8.")
-        return 0
+        return 1 if args.question is not None else 0
     if not DB_PATH.exists():
         print(f"Database not found at {DB_PATH}")
         return 1
