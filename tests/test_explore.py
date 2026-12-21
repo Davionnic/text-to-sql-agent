@@ -41,6 +41,17 @@ class ExploreTests(unittest.TestCase):
                 explore.main()
         fake_conn.close.assert_called_once()
 
+    def test_get_schema_escapes_double_quotes_in_table_name(self):
+        import sqlite3
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.execute('CREATE TABLE "weird""name" (id INTEGER)')
+            schema = explore.get_schema(conn)
+            self.assertIn('weird"name(id INTEGER)', schema)
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

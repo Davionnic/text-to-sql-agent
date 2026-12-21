@@ -10,10 +10,14 @@ def get_tables(conn):
     ).fetchall()
     return [r[0] for r in rows]
 
+def _quote_ident(name):
+    return '"' + name.replace('"', '""') + '"'
+
+
 def get_schema(conn):
     lines = []
     for table in get_tables(conn):
-        cols = conn.execute(f'PRAGMA table_info("{table}")').fetchall()
+        cols = conn.execute(f"PRAGMA table_info({_quote_ident(table)})").fetchall()
         col_text = ", ".join(f"{c[1]} {c[2]}" for c in cols)
         lines.append(f"{table}({col_text})")
     return "\n".join(lines)
@@ -27,7 +31,7 @@ def main():
     try:
         print("=== TABLES + ROW COUNTS ===")
         for table in get_tables(conn):
-            count = conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            count = conn.execute(f"SELECT COUNT(*) FROM {_quote_ident(table)}").fetchone()[0]
             print(f"{table:<15} {count} rows")
 
         print("\n=== SCHEMA (this is what the LLM will see) ===")
