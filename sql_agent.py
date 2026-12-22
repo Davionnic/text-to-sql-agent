@@ -236,6 +236,12 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
     def say(text=""):
         print(text, file=out)
 
+    if timeout is not None and (
+        isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0
+    ):
+        say("Invalid timeout: timeout must be a positive finite number of seconds.")
+        return False
+
     try:
         sql = generate_sql(question, schema, chain)
     except Exception as e:

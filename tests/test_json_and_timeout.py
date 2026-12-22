@@ -144,6 +144,17 @@ class TimeoutTests(Base):
         self.assertFalse(ok)
         self.assertIn("Timed out:", output)
 
+    def test_invalid_timeout_fails_without_calling_chains(self):
+        for bad in (0, -1, float("nan"), True):
+            with self.subTest(timeout=bad):
+                chain = FakeChain("SELECT 1")
+                retry = FakeChain("SELECT 1")
+                ok, output = self.answer(chain, retry, timeout=bad)
+                self.assertFalse(ok)
+                self.assertIn("Invalid timeout:", output)
+                self.assertEqual(chain.calls, [])
+                self.assertEqual(retry.calls, [])
+
 
 class ArgumentTests(unittest.TestCase):
     def test_new_options_default_to_none(self):
