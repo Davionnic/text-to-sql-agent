@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 import pandas as pd
 from pathlib import Path
 
@@ -53,4 +54,4 @@ def main():
     return 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

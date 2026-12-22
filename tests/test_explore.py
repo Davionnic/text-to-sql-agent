@@ -52,6 +52,23 @@ class ExploreTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_main_entrypoint_exits_nonzero_when_db_missing(self):
+        import subprocess
+
+        code = (
+            "import explore; from pathlib import Path; "
+            "explore.DB_PATH = Path('does_not_exist.db'); "
+            "raise SystemExit(explore.main())"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("DB not found", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
