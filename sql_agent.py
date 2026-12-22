@@ -81,7 +81,13 @@ def get_chain():
 def clean_sql(text):
     if not isinstance(text, str):
         return ""
-    match = re.search(r"```(?:sql)?\s*(.*?)```", text, re.DOTALL | re.IGNORECASE)
+    match = re.search(
+        r"```(?:sqlite3?|sql)?[ \t]*\r?\n(.*?)```",
+        text,
+        re.DOTALL | re.IGNORECASE,
+    )
+    if not match:
+        match = re.search(r"```(?:sqlite3?|sql)?\s*(.*?)```", text, re.DOTALL | re.IGNORECASE)
     if match:
         text = match.group(1)
     return text.strip().rstrip(";")

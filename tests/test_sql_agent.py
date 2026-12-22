@@ -34,6 +34,9 @@ class CleanSqlTests(unittest.TestCase):
 
     def test_sql_code_fence_is_removed(self):
         self.assertEqual(clean_sql("```sql\nSELECT Name FROM Artist;\n```"), "SELECT Name FROM Artist")
+        self.assertEqual(clean_sql("```sqlite\nSELECT Name FROM Artist;\n```"), "SELECT Name FROM Artist")
+        self.assertEqual(clean_sql("```sqlite3\nSELECT Name FROM Artist;\n```"), "SELECT Name FROM Artist")
+        self.assertEqual(clean_sql("```SQL\nSELECT 1;\n```"), "SELECT 1")
 
     def test_plain_code_fence_is_removed(self):
         self.assertEqual(clean_sql("```\nSELECT 1\n```"), "SELECT 1")
