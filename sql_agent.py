@@ -305,9 +305,20 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
 
     if json_path:
         try:
-            # orient="records" writes a list of row objects; force_ascii=False
-            # keeps names with accents readable.
-            df.to_json(json_path, orient="records", indent=2, force_ascii=False)
+            # orient="records" writes a list of row objects and requires unique
+            # column names; disambiguate duplicates from JOIN queries deterministically.
+            export_df = df
+            if not df.columns.is_unique:
+                counts = {}
+                new_cols = []
+                for col in df.columns:
+                    seen = counts.get(col, 0) + 1
+                    counts[col] = seen
+                    new_cols.append(col if seen == 1 else f"{col}_{seen}")
+                export_df = df.copy()
+                export_df.columns = new_cols
+            # force_ascii=False keeps names with accents readable.
+            export_df.to_json(json_path, orient="records", indent=2, force_ascii=False)
         except (OSError, ValueError) as e:
             say(f"Could not write JSON to {json_path}: {e}")
             return False

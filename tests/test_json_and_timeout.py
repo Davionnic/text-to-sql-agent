@@ -112,6 +112,15 @@ class JsonExportTests(Base):
         self.assertTrue(ok, output)
         self.assertIn("Beyoncé", Path(target).read_text(encoding="utf-8"))
 
+    def test_duplicate_join_columns_are_disambiguated_for_json(self):
+        target = self.path("dup.json")
+        sql = "SELECT Artist.ArtistId, Album.ArtistId FROM Artist JOIN Album ON Artist.ArtistId = Album.ArtistId LIMIT 2"
+        ok, output = self.answer(FakeChain(sql), json_path=target)
+        self.assertTrue(ok, output)
+        data = json.loads(Path(target).read_text(encoding="utf-8"))
+        self.assertEqual(len(data), 2)
+        self.assertEqual(list(data[0].keys()), ["ArtistId", "ArtistId_2"])
+
 
 class TimeoutTests(Base):
     def test_slow_query_is_stopped(self):
