@@ -145,7 +145,7 @@ class TimeoutTests(Base):
         self.assertIn("Timed out:", output)
 
     def test_invalid_timeout_fails_without_calling_chains(self):
-        for bad in (0, -1, float("nan"), True):
+        for bad in (0, -1, float("nan"), True, "5", 1 + 2j):
             with self.subTest(timeout=bad):
                 chain = FakeChain("SELECT 1")
                 retry = FakeChain("SELECT 1")
@@ -154,6 +154,8 @@ class TimeoutTests(Base):
                 self.assertIn("Invalid timeout:", output)
                 self.assertEqual(chain.calls, [])
                 self.assertEqual(retry.calls, [])
+                with self.assertRaises(ValueError):
+                    run_sql("SELECT 1", timeout=bad)
 
 
 class ArgumentTests(unittest.TestCase):

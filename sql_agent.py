@@ -1,5 +1,6 @@
 import argparse
 import math
+import numbers
 import os
 from pathlib import Path
 import re
@@ -167,14 +168,25 @@ class QueryTimeoutError(RuntimeError):
 _PROGRESS_STEPS = 1000
 
 
+def _validate_timeout(timeout):
+    if timeout is None:
+        return
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, numbers.Real)
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError("timeout must be a positive finite number of seconds.")
+
+
 def run_sql(sql, timeout=None, db_path=None):
     """Run a read-only query and return the rows as a DataFrame.
 
     If timeout is a number of seconds, SQLite stops the query once it has run
     longer than that and QueryTimeoutError is raised. timeout=None means no limit.
     """
-    if timeout is not None and (isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0):
-        raise ValueError("timeout must be a positive finite number of seconds.")
+    _validate_timeout(timeout)
     sql = validate_read_only(sql)
     conn = connect_read_only(DB_PATH if db_path is None else db_path)
     timed_out = False
@@ -236,10 +248,10 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
     def say(text=""):
         print(text, file=out)
 
-    if timeout is not None and (
-        isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0
-    ):
-        say("Invalid timeout: timeout must be a positive finite number of seconds.")
+    try:
+        _validate_timeout(timeout)
+    except ValueError as e:
+        say(f"Invalid timeout: {e}")
         return False
 
     try:
