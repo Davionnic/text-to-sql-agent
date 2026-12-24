@@ -69,6 +69,27 @@ class ExploreTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("DB not found", proc.stdout)
 
+    def test_main_rejects_directory_and_skips_missing_sample_tables(self):
+        import sqlite3
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = io.StringIO()
+            with mock.patch.object(explore, "DB_PATH", Path(tmp)), contextlib.redirect_stdout(out):
+                self.assertEqual(explore.main(), 1)
+            self.assertIn("DB not found", out.getvalue())
+
+            custom_db = Path(tmp) / "custom.db"
+            c = sqlite3.connect(custom_db)
+            c.execute("CREATE TABLE Notes (id INTEGER PRIMARY KEY, body TEXT)")
+            c.close()
+
+            out2 = io.StringIO()
+            with mock.patch.object(explore, "DB_PATH", custom_db), contextlib.redirect_stdout(out2):
+                self.assertEqual(explore.main(), 0)
+            self.assertIn("Notes(id INTEGER, body TEXT)", out2.getvalue())
+            self.assertNotIn("SAMPLE QUERY", out2.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
