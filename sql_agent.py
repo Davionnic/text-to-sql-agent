@@ -372,7 +372,7 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
     if args.schema:
-        if not DB_PATH.exists():
+        if not DB_PATH.is_file():
             print(f"Database not found at {DB_PATH}")
             return 1
         conn = connect_read_only(enforce_select_only=False)
@@ -384,7 +384,7 @@ def main(argv=None):
     if not os.getenv("GROQ_API_KEY"):
         print("GROQ_API_KEY not found. Check that .env exists and is saved as UTF-8.")
         return 1 if args.question is not None else 0
-    if not DB_PATH.exists():
+    if not DB_PATH.is_file():
         print(f"Database not found at {DB_PATH}")
         return 1
 
