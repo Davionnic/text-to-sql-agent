@@ -256,6 +256,40 @@ class MainTests(unittest.TestCase):
         self.assertIn("Artist(", out.getvalue())
         self.assertIn("Track(", out.getvalue())
 
+    def test_directory_as_database_path_is_reported_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for argv in (["--schema"], ["-q", "List artists"]):
+                out = io.StringIO()
+                with (
+                    self.subTest(argv=argv),
+                    mock.patch.object(sql_agent, "DB_PATH", Path(tmp)),
+                    mock.patch.dict(os.environ, {"GROQ_API_KEY": "test-key-not-used"}),
+                    mock.patch.object(sql_agent, "get_chain") as chain,
+                    mock.patch.object(sql_agent, "connect_read_only") as connect,
+                    contextlib.redirect_stdout(out),
+                ):
+                    code = sql_agent.main(argv)
+                self.assertEqual(code, 1, out.getvalue())
+                self.assertIn(f"Database not found at {tmp}", out.getvalue())
+                chain.assert_not_called()
+                connect.assert_not_called()
+
+    def test_whitespace_only_api_key_is_rejected(self):
+        for key in ("   ", "\t", "\n"):
+            out = io.StringIO()
+            with (
+                self.subTest(key=key),
+                mock.patch.dict(os.environ, {"GROQ_API_KEY": key}),
+                mock.patch.object(sql_agent, "get_chain") as chain,
+                mock.patch.object(sql_agent, "connect_read_only") as connect,
+                contextlib.redirect_stdout(out),
+            ):
+                code = sql_agent.main(["-q", "List artists"])
+            self.assertEqual(code, 1, out.getvalue())
+            self.assertIn("GROQ_API_KEY not found", out.getvalue())
+            chain.assert_not_called()
+            connect.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
