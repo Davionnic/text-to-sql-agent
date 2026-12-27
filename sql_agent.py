@@ -309,12 +309,18 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
             # column names; disambiguate duplicates from JOIN queries deterministically.
             export_df = df
             if not df.columns.is_unique:
-                counts = {}
+                used = set()
                 new_cols = []
                 for col in df.columns:
-                    seen = counts.get(col, 0) + 1
-                    counts[col] = seen
-                    new_cols.append(col if seen == 1 else f"{col}_{seen}")
+                    if col not in used:
+                        name = col
+                    else:
+                        n = 2
+                        while f"{col}_{n}" in used:
+                            n += 1
+                        name = f"{col}_{n}"
+                    used.add(name)
+                    new_cols.append(name)
                 export_df = df.copy()
                 export_df.columns = new_cols
             # force_ascii=False keeps names with accents readable.

@@ -121,6 +121,14 @@ class JsonExportTests(Base):
         self.assertEqual(len(data), 2)
         self.assertEqual(list(data[0].keys()), ["ArtistId", "ArtistId_2"])
 
+    def test_duplicate_join_columns_avoid_existing_suffix_collision(self):
+        target = self.path("dup_collision.json")
+        sql = "SELECT 1 AS a, 2 AS a, 3 AS a_2"
+        ok, output = self.answer(FakeChain(sql), json_path=target)
+        self.assertTrue(ok, output)
+        data = json.loads(Path(target).read_text(encoding="utf-8"))
+        self.assertEqual(data, [{"a": 1, "a_2": 2, "a_2_2": 3}])
+
 
 class TimeoutTests(Base):
     def test_slow_query_is_stopped(self):
