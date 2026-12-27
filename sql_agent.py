@@ -381,7 +381,7 @@ def main(argv=None):
         finally:
             conn.close()
         return 0
-    if not os.getenv("GROQ_API_KEY"):
+    if not (os.getenv("GROQ_API_KEY") or "").strip():
         print("GROQ_API_KEY not found. Check that .env exists and is saved as UTF-8.")
         return 1 if args.question is not None else 0
     if not DB_PATH.is_file():
