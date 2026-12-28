@@ -168,6 +168,38 @@ class RunSqlTests(unittest.TestCase):
             df = run_sql("SELECT body FROM notes", db_path=custom_db)
             self.assertEqual(df["body"].tolist(), ["hello"])
 
+    def test_connect_read_only_resolves_db_path_at_call_time(self):
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            later_db = Path(tmp) / "later.db"
+            conn = sqlite3.connect(later_db)
+            try:
+                conn.execute("CREATE TABLE marker (name TEXT)")
+                conn.execute("INSERT INTO marker (name) VALUES ('opened-later-db')")
+                conn.commit()
+            finally:
+                conn.close()
+
+            # DB_PATH is changed after sql_agent was imported.
+            with mock.patch.object(sql_agent, "DB_PATH", later_db):
+                conn = connect_read_only()
+                try:
+                    rows = conn.execute("SELECT name FROM marker").fetchall()
+                finally:
+                    conn.close()
+            self.assertEqual([row[0] for row in rows], ["opened-later-db"])
+
+            # An explicit db_path argument still wins over the module DB_PATH.
+            with mock.patch.object(sql_agent, "DB_PATH", Path(tmp) / "missing.db"):
+                conn = connect_read_only(later_db)
+                try:
+                    rows = conn.execute("SELECT name FROM marker").fetchall()
+                finally:
+                    conn.close()
+            self.assertEqual([row[0] for row in rows], ["opened-later-db"])
+
 
 class GenerateSqlTests(unittest.TestCase):
     def test_generate_sql_cleans_model_output(self):
