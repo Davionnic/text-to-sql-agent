@@ -382,6 +382,9 @@ def main(argv=None):
         finally:
             conn.close()
         return 0
+    if args.question is not None and not args.question.strip():
+        print("The question is empty.")
+        return 1
     if not (os.getenv("GROQ_API_KEY") or "").strip():
         print("GROQ_API_KEY not found. Check that .env exists and is saved as UTF-8.")
         return 1 if args.question is not None else 0
@@ -398,9 +401,6 @@ def main(argv=None):
 
     if args.question is not None:
         question = args.question.strip()
-        if not question:
-            print("The question is empty.")
-            return 1
         ok = answer_question(
             question, schema, chain, csv_path=args.csv,
             json_path=args.json, timeout=args.timeout,
