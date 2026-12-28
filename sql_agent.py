@@ -139,14 +139,15 @@ def _read_only_authorizer(action, arg1, arg2, db_name, trigger_name):
     return sqlite3.SQLITE_DENY
 
 
-def connect_read_only(db_path=DB_PATH, enforce_select_only=True):
+def connect_read_only(db_path=None, enforce_select_only=True):
     """Open the database read-only and block every non-read SQLite action.
 
     Pass enforce_select_only=False only for trusted, internal queries such as
     reading the schema with PRAGMA table_info; the file is still opened
     read-only.
     """
-    uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+    target = DB_PATH if db_path is None else db_path
+    uri = Path(target).resolve().as_uri() + "?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
     if not enforce_select_only:
         return conn
