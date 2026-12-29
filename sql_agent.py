@@ -115,6 +115,8 @@ def validate_read_only(sql):
     Raise UnsafeQueryError otherwise. This is a first line of defense that
     gives a clear error; run_sql() also enforces read-only access in SQLite.
     """
+    if not isinstance(sql, str):
+        raise UnsafeQueryError("The model did not return a SQL query.")
     statements = _split_statements(sql)
     if not statements:
         raise UnsafeQueryError("The model did not return a SQL query.")
@@ -122,7 +124,7 @@ def validate_read_only(sql):
         raise UnsafeQueryError("Only one SQL statement is allowed per question.")
 
     statement = statements[0]
-    first_word = re.match(r"[A-Za-z]+", statement)
+    first_word = re.match(r"[A-Za-z_][A-Za-z0-9_]*", statement)
     keyword = first_word.group(0).upper() if first_word else ""
     if keyword not in ("SELECT", "WITH"):
         raise UnsafeQueryError(

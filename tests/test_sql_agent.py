@@ -89,6 +89,17 @@ class ValidateReadOnlyTests(unittest.TestCase):
             with self.subTest(sql=sql), self.assertRaises(UnsafeQueryError):
                 validate_read_only(sql)
 
+    def test_identifier_prefixes_and_non_strings_are_rejected(self):
+        for bad in [
+            "SELECT_FOO FROM Artist",
+            "SELECT1",
+            "WITH123 x AS (SELECT 1) SELECT 1",
+            None,
+            123,
+        ]:
+            with self.subTest(sql=bad), self.assertRaises(UnsafeQueryError):
+                validate_read_only(bad)
+
 
 class RunSqlTests(unittest.TestCase):
     @classmethod
