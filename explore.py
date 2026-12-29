@@ -19,7 +19,7 @@ def get_schema(conn):
     lines = []
     for table in get_tables(conn):
         cols = conn.execute(f"PRAGMA table_info({_quote_ident(table)})").fetchall()
-        col_text = ", ".join(f"{c[1]} {c[2]}" for c in cols)
+        col_text = ", ".join(f"{c[1]} {c[2]}".strip() for c in cols)
         lines.append(f"{table}({col_text})")
     return "\n".join(lines)
 

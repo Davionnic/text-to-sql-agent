@@ -90,6 +90,16 @@ class ExploreTests(unittest.TestCase):
             self.assertIn("Notes(id INTEGER, body TEXT)", out2.getvalue())
             self.assertNotIn("SAMPLE QUERY", out2.getvalue())
 
+    def test_get_schema_omits_trailing_space_for_untyped_columns(self):
+        import sqlite3
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.execute("CREATE TABLE Notes (id, body TEXT, extra)")
+            self.assertEqual(explore.get_schema(conn), "Notes(id, body TEXT, extra)")
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()
