@@ -149,7 +149,10 @@ def connect_read_only(db_path=None, enforce_select_only=True):
     read-only.
     """
     target = DB_PATH if db_path is None else db_path
-    uri = Path(target).resolve().as_uri() + "?mode=ro"
+    path = Path(target)
+    if not path.is_file():
+        raise FileNotFoundError(f"Database not found at {path}")
+    uri = path.resolve().as_uri() + "?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
     if not enforce_select_only:
         return conn

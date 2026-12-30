@@ -126,6 +126,16 @@ class RunSqlTests(unittest.TestCase):
         self.assertEqual(list(df.columns), ["Name"])
         self.assertEqual(len(df), 3)
 
+    def test_missing_or_directory_db_path_raises_file_not_found(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(FileNotFoundError):
+                run_sql("SELECT 1", db_path=tmp)
+            with self.assertRaises(FileNotFoundError):
+                run_sql("SELECT 1", db_path=Path(tmp) / "missing.db")
+
     def test_join_and_aggregate(self):
         df = run_sql(
             "SELECT ar.Name AS artist, COUNT(t.TrackId) AS tracks "
