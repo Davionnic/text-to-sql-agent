@@ -83,12 +83,12 @@ def clean_sql(text):
     if not isinstance(text, str):
         return ""
     match = re.search(
-        r"```(?:sqlite3?|sql)?[ \t]*\r?\n(.*?)```",
+        r"```[A-Za-z0-9_-]*[ \t]*\r?\n(.*?)\r?\n[ \t]*```(?=\s*(?:\r?\n|\Z))",
         text,
-        re.DOTALL | re.IGNORECASE,
+        re.DOTALL,
     )
     if not match:
-        match = re.search(r"```(?:sqlite3?|sql)?\s*(.*?)```", text, re.DOTALL | re.IGNORECASE)
+        match = re.search(r"```(?:sqlite3?|sql)?[ \t]+(.*?)```", text, re.DOTALL | re.IGNORECASE)
     if match:
         text = match.group(1)
     return text.strip().rstrip(";")

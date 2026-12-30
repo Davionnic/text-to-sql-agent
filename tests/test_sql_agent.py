@@ -100,6 +100,16 @@ class ValidateReadOnlyTests(unittest.TestCase):
             with self.subTest(sql=bad), self.assertRaises(UnsafeQueryError):
                 validate_read_only(bad)
 
+    def test_clean_sql_handles_backtick_literals_and_other_fence_languages(self):
+        self.assertEqual(
+            clean_sql("```sql\nSELECT '```' AS ticks;\n```"),
+            "SELECT '```' AS ticks",
+        )
+        self.assertEqual(
+            clean_sql("```mysql\nSELECT 1;\n```"),
+            "SELECT 1",
+        )
+
 
 class RunSqlTests(unittest.TestCase):
     @classmethod
