@@ -88,6 +88,14 @@ def clean_sql(text):
         re.DOTALL,
     )
     if not match:
+        # Closing fence on the same line as the SQL. Greedy so a ``` inside a
+        # string literal is kept when the real closing fence is the last one.
+        match = re.search(
+            r"```[A-Za-z0-9_-]*[ \t]*\r?\n(.*)\r?```",
+            text,
+            re.DOTALL,
+        )
+    if not match:
         match = re.search(r"```(?:sqlite3?|sql)?[ \t]+(.*?)```", text, re.DOTALL | re.IGNORECASE)
     if match:
         text = match.group(1)

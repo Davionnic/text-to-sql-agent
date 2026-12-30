@@ -110,6 +110,15 @@ class ValidateReadOnlyTests(unittest.TestCase):
             "SELECT 1",
         )
 
+    def test_clean_sql_removes_closing_fence_on_the_same_line(self):
+        self.assertEqual(clean_sql("```sql\nSELECT 1```"), "SELECT 1")
+        self.assertEqual(clean_sql("```sql\nSELECT 1;```"), "SELECT 1")
+        self.assertEqual(clean_sql("```mysql\nSELECT 1```"), "SELECT 1")
+        self.assertEqual(
+            clean_sql("```sql\nSELECT '```' AS ticks```"),
+            "SELECT '```' AS ticks",
+        )
+
 
 class RunSqlTests(unittest.TestCase):
     @classmethod
