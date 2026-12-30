@@ -119,6 +119,39 @@ class ValidateReadOnlyTests(unittest.TestCase):
             "SELECT '```' AS ticks",
         )
 
+    def test_clean_sql_removes_fences_from_a_one_line_query(self):
+        cases = (
+            ("```SELECT 1```", "SELECT 1"),
+            ("```SELECT 1;```", "SELECT 1"),
+            ("```sql SELECT 1```", "SELECT 1"),
+            ("```SQL SELECT 1;```", "SELECT 1"),
+            ("``` SELECT 1 ```", "SELECT 1"),
+            ("```sqlite3\tSELECT 1```", "SELECT 1"),
+            ("```mysql SELECT 1;```", "SELECT 1"),
+            ("```postgresql SELECT 1```", "SELECT 1"),
+            ("```with x as (select 1) select * from x```",
+             "with x as (select 1) select * from x"),
+            ("```SELECT `Name` FROM Artist```",
+             "SELECT `Name` FROM Artist"),
+        )
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertEqual(clean_sql(text), expected)
+
+        for label in ("", "sql ", "mysql "):
+            query = "SELECT '```' AS ticks"
+            with self.subTest(label=label):
+                self.assertEqual(clean_sql("```" + label + query + ";```"), query)
+
+        self.assertEqual(
+            clean_sql("Query: ```SELECT 1```."),
+            "SELECT 1",
+        )
+        self.assertEqual(
+            clean_sql("```SELECT 1``` and ```SELECT 2```"),
+            "SELECT 1",
+        )
+
 
 class RunSqlTests(unittest.TestCase):
     @classmethod

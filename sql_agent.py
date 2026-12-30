@@ -79,6 +79,34 @@ def get_chain():
     return prompt | llm
 
 
+_ONE_LINE_OPENING_RE = re.compile(
+    r"```(?:"
+    r"(?:sqlite3?|sql|mysql|mariadb|postgres(?:ql)?)[ \t]+"
+    r"|(?!(?:select|with)\b)[A-Za-z][A-Za-z0-9_-]*[ \t]+"
+    r"(?=(?:select|with|values|explain|insert|update|delete|drop|create|alter)\b"
+    r"|\(|--|/\*)"
+    r")?",
+    re.IGNORECASE,
+)
+_ONE_LINE_TOKEN_RE = re.compile(
+    r"""```|'(?:[^']|'')*'|"(?:[^"]|"")*"|/\*.*?\*/"""
+)
+
+
+def _extract_one_line_sql(text):
+    """Extract SQL when both fences are on the same line as the query."""
+    opening = _ONE_LINE_OPENING_RE.search(text)
+    if not opening:
+        return None
+    start = opening.end()
+    line = re.split(r"[\r\n]", text[start:], maxsplit=1)[0]
+    for token in _ONE_LINE_TOKEN_RE.finditer(line):
+        if token.group() == "```":
+            body = line[:token.start()]
+            return body if body.strip() else None
+    return None
+
+
 def clean_sql(text):
     if not isinstance(text, str):
         return ""
@@ -95,6 +123,10 @@ def clean_sql(text):
             text,
             re.DOTALL,
         )
+    if not match:
+        one_line = _extract_one_line_sql(text)
+        if one_line is not None:
+            return one_line.strip().rstrip(";")
     if not match:
         match = re.search(r"```(?:sqlite3?|sql)?[ \t]+(.*?)```", text, re.DOTALL | re.IGNORECASE)
     if match:
