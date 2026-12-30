@@ -326,6 +326,19 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
                     new_cols.append(name)
                 export_df = df.copy()
                 export_df.columns = new_cols
+            has_bytes = any(
+                export_df.iloc[:, idx].map(lambda v: isinstance(v, (bytes, bytearray, memoryview))).any()
+                for idx in range(len(export_df.columns))
+            )
+            if has_bytes:
+                if export_df is df:
+                    export_df = df.copy()
+                for idx in range(len(export_df.columns)):
+                    export_df.iloc[:, idx] = export_df.iloc[:, idx].map(
+                        lambda v: "0x" + bytes(v).hex()
+                        if isinstance(v, (bytes, bytearray, memoryview))
+                        else v
+                    )
             # force_ascii=False keeps names with accents readable.
             export_df.to_json(json_path, orient="records", indent=2, force_ascii=False)
         except (OSError, ValueError) as e:

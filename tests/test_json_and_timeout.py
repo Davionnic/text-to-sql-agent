@@ -112,6 +112,12 @@ class JsonExportTests(Base):
         self.assertTrue(ok, output)
         self.assertIn("Beyoncé", Path(target).read_text(encoding="utf-8"))
 
+    def test_blob_columns_are_exported_as_hex_strings(self):
+        target = self.path("blob.json")
+        ok, output = self.answer(FakeChain("SELECT X'deadbeef' AS b"), json_path=target)
+        self.assertTrue(ok, output)
+        self.assertEqual(json.loads(Path(target).read_text(encoding="utf-8")), [{"b": "0xdeadbeef"}])
+
     def test_duplicate_join_columns_are_disambiguated_for_json(self):
         target = self.path("dup.json")
         sql = "SELECT Artist.ArtistId, Album.ArtistId FROM Artist JOIN Album ON Artist.ArtistId = Album.ArtistId LIMIT 2"
