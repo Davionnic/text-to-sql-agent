@@ -58,7 +58,7 @@ Get a free Groq API key at https://console.groq.com/
 
 ```
 usage: sql_agent.py [-h] [-q QUESTION] [--csv PATH] [--json PATH]
-                    [--timeout SECONDS] [--schema]
+                    [--timeout SECONDS] [--schema] [--db PATH]
 ```
 
 | Option | What it does |
@@ -67,10 +67,26 @@ usage: sql_agent.py [-h] [-q QUESTION] [--csv PATH] [--json PATH]
 | `--csv PATH` | Save the result rows to a CSV file (no index column). Works in both modes; in interactive mode each answer overwrites the file. |
 | `--json PATH` | Save the result rows to a JSON file as a list of row objects, for example `[{"artist": "U2", "tracks": 135}]`. Works in both modes and can be combined with `--csv`. |
 | `--timeout SECONDS` | Stop a query that runs longer than this many seconds. There is no limit by default. The value must be a positive number. |
+| `--db PATH` | Query an existing SQLite database instead of the bundled Chinook database. Works with schema inspection and both question modes. |
 | `--schema` | Print the database schema and exit without requiring `GROQ_API_KEY`. |
 | `-h`, `--help` | Show the help message. |
 
 In non-interactive mode the exit code is `0` when a query succeeded and `1` when it failed, the question was empty, or the database was not found, so it can be used in scripts.
+
+## Query your own SQLite database
+
+Inspect a database first, without an API key, then ask questions using its schema:
+
+```bash
+python sql_agent.py --db "data/inventory.db" --schema
+python sql_agent.py --db "data/inventory.db" -q "Which products are out of stock?" --json stock.json
+```
+
+The selected database is opened read-only, including on retries; a missing path
+is reported instead of creating a new file. Its schema and your question are
+sent to the configured Groq model (along with the failed SQL and error on a
+retry), so choose a database whose schema you are allowed to share. Query rows
+are displayed and exported locally. Do not point an export at the database file.
 
 ## Results and automatic retry
 

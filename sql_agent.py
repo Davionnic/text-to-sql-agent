@@ -278,7 +278,7 @@ def fix_sql(question, schema, failed_sql, error, chain=None):
 
 
 def answer_question(question, schema, chain=None, retry_chain=None, csv_path=None, out=None,
-                    json_path=None, timeout=None):
+                    json_path=None, timeout=None, db_path=None):
     """Generate SQL for one question, run it, and print the result.
 
     If the query fails (bad SQL or a blocked non-SELECT statement), the failed
@@ -287,12 +287,24 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
     writes the rows to csv_path and/or json_path if given. timeout limits how
     long each query may run, in seconds. A query stopped by the timeout is not
     retried, because the corrected query could be just as slow.
+    db_path selects the database for both initial and corrected queries.
     Returns True if a query succeeded.
     """
     out = out or sys.stdout
+    target = Path(DB_PATH if db_path is None else db_path)
 
     def say(text=""):
         print(text, file=out)
+
+    # Exports must not overwrite the selected database, even through an alias.
+    try:
+        for path in (csv_path, json_path):
+            if path and Path(path).exists() and target.exists() and Path(path).samefile(target):
+                say("Export path must not be the database file.")
+                return False
+    except OSError as e:
+        say(f"Could not check export path: {e}")
+        return False
 
     try:
         _validate_timeout(timeout)
@@ -309,7 +321,7 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
 
     start = time.perf_counter()
     try:
-        df = run_sql(sql, timeout)
+        df = run_sql(sql, timeout, db_path=db_path)
     except QueryTimeoutError as e:
         say(f"Timed out: {e}")
         return False
@@ -325,7 +337,7 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
         say(f"\nSQL (retry):\n{sql}\n")
         start = time.perf_counter()
         try:
-            df = run_sql(sql, timeout)
+            df = run_sql(sql, timeout, db_path=db_path)
         except QueryTimeoutError as retry_error:
             say(f"Timed out: {retry_error}")
             return False
@@ -403,11 +415,15 @@ def positive_seconds(value):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="Ask questions about the Chinook database in plain English."
+        description="Ask questions about a SQLite database in plain English."
     )
     parser.add_argument(
         "-q", "--question",
         help="ask one question, print the answer and exit (non-interactive mode)",
+    )
+    parser.add_argument(
+        "--db", metavar="PATH", type=Path,
+        help="SQLite database to query read-only (default: bundled Chinook)",
     )
     parser.add_argument(
         "--csv", metavar="PATH",
@@ -430,15 +446,20 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    db_path = DB_PATH if args.db is None else args.db
     if args.schema:
-        if not DB_PATH.is_file():
-            print(f"Database not found at {DB_PATH}")
+        if not db_path.is_file():
+            print(f"Database not found at {db_path}")
             return 1
-        conn = connect_read_only(enforce_select_only=False)
         try:
-            print(get_schema(conn))
-        finally:
-            conn.close()
+            conn = connect_read_only(db_path, enforce_select_only=False)
+            try:
+                print(get_schema(conn))
+            finally:
+                conn.close()
+        except (OSError, sqlite3.Error) as e:
+            print(e)
+            return 1
         return 0
     if args.question is not None and not args.question.strip():
         print("The question is empty.")
@@ -446,26 +467,31 @@ def main(argv=None):
     if not (os.getenv("GROQ_API_KEY") or "").strip():
         print("GROQ_API_KEY not found. Check that .env exists and is saved as UTF-8.")
         return 1 if args.question is not None else 0
-    if not DB_PATH.is_file():
-        print(f"Database not found at {DB_PATH}")
+    if not db_path.is_file():
+        print(f"Database not found at {db_path}")
         return 1
 
-    conn = connect_read_only(enforce_select_only=False)
     try:
-        schema = get_schema(conn)
-    finally:
-        conn.close()
+        conn = connect_read_only(db_path, enforce_select_only=False)
+        try:
+            schema = get_schema(conn)
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error) as e:
+        print(f"Could not read database: {e}")
+        return 1
     chain = get_chain()
 
     if args.question is not None:
         question = args.question.strip()
         ok = answer_question(
             question, schema, chain, csv_path=args.csv,
-            json_path=args.json, timeout=args.timeout,
+            json_path=args.json, timeout=args.timeout, db_path=db_path,
         )
         return 0 if ok else 1
 
-    print("Ask about the Chinook music store. Type 'exit' to quit.\n")
+    label = "the Chinook music store" if args.db is None else db_path.name
+    print(f"Ask about {label}. Type 'exit' to quit.\n")
     while True:
         try:
             question = input("You: ").strip()
@@ -479,7 +505,7 @@ def main(argv=None):
 
         answer_question(
             question, schema, chain, csv_path=args.csv,
-            json_path=args.json, timeout=args.timeout,
+            json_path=args.json, timeout=args.timeout, db_path=db_path,
         )
         print()
     return 0

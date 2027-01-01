@@ -6,6 +6,8 @@ import contextlib
 import hashlib
 import io
 import os
+import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -290,6 +292,73 @@ class MainTests(unittest.TestCase):
             chain.assert_not_called()
             connect.assert_not_called()
 
+
+    def test_custom_database_schema_and_query_retry_use_same_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "custom inventory.db"
+            with contextlib.closing(sqlite3.connect(db)) as conn:
+                conn.execute("CREATE TABLE inventory (name TEXT, quantity INTEGER)")
+                conn.execute("INSERT INTO inventory VALUES ('marker', 7)")
+                conn.commit()
+            before = db.read_bytes()
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "sql_agent.py"), "--db", str(db), "--schema"],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("inventory(name TEXT, quantity INTEGER)", result.stdout)
+            self.assertNotIn("Artist(", result.stdout)
+
+            first = FakeChain("SELECT missing FROM inventory")
+            retry = FakeChain("SELECT quantity FROM inventory")
+            export = Path(tmp) / "result.csv"
+            code, output = self.run_main(
+                ["--db", str(db), "-q", "How many?", "--csv", str(export)],
+                first, retry,
+            )
+            self.assertEqual(code, 0, output)
+            self.assertEqual(first.calls[0]["schema"], "inventory(name TEXT, quantity INTEGER)")
+            self.assertEqual(retry.calls[0]["schema"], first.calls[0]["schema"])
+            self.assertIn("SQL (retry):", output)
+            self.assertEqual(pd.read_csv(export)["quantity"].tolist(), [7])
+
+            code, output = self.run_main(
+                ["--db", str(db), "-q", "Delete inventory"],
+                FakeChain("DELETE FROM inventory"), FakeChain("DROP TABLE inventory"),
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn("Blocked:", output)
+            self.assertEqual(db.read_bytes(), before)
+
+            chain = FakeChain("SELECT name FROM inventory")
+            code, output = self.run_main(
+                ["--db", str(db)], chain, stdin_text=["What names?", "exit"],
+            )
+            self.assertEqual(code, 0, output)
+            self.assertIn("custom inventory.db", output)
+            self.assertIn("marker", output)
+            self.assertEqual(db.read_bytes(), before)
+
+            for flag in ("--csv", "--json"):
+                chain = FakeChain()
+                code, output = self.run_main(
+                    ["--db", str(db), "-q", "List inventory", flag, str(db)], chain,
+                )
+                self.assertEqual(code, 1, output)
+                self.assertIn("Export path must not be the database file", output)
+                self.assertEqual(chain.calls, [])
+                self.assertEqual(db.read_bytes(), before)
+
+    def test_missing_custom_path_is_never_created(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "missing.db"
+            for args in (["--schema"], ["-q", "List inventory"]):
+                chain = FakeChain()
+                code, output = self.run_main(["--db", str(path), *args], chain)
+                self.assertEqual(code, 1, output)
+                self.assertIn(f"Database not found at {path}", output)
+                self.assertEqual(chain.calls, [])
+                self.assertFalse(path.exists())
 
 if __name__ == "__main__":
     unittest.main()
