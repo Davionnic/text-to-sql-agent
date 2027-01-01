@@ -15,12 +15,60 @@ def _quote_ident(name):
     return '"' + name.replace('"', '""') + '"'
 
 
+def _foreign_key_hints(conn, table, columns_by_table):
+    """Return declared FK relationships, grouping composite columns in key order."""
+    groups = {}
+    rows = conn.execute(f"PRAGMA foreign_key_list({_quote_ident(table)})").fetchall()
+    for row in rows:
+        groups.setdefault(row[0], []).append(row)
+
+    # SQLite folds ASCII case only when matching identifiers.
+    ascii_lower = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+    table_names = {name.translate(ascii_lower): name for name in columns_by_table}
+    hints = []
+    for key_id in sorted(groups):
+        parts = sorted(groups[key_id], key=lambda row: row[1])
+        parent = table_names.get(parts[0][2].translate(ascii_lower))
+        if parent is None:
+            continue  # SQLite permits an unresolved reference in the declaration.
+
+        parent_meta = columns_by_table[parent]
+        parent_names = {row[1].translate(ascii_lower): row[1] for row in parent_meta}
+        source_columns = [row[3] for row in parts]
+        target_columns = [row[4] for row in parts]
+        if all(column is None for column in target_columns):
+            # REFERENCES parent with no column list means its declared primary key.
+            target_columns = [
+                row[1] for row in sorted(parent_meta, key=lambda row: row[5]) if row[5]
+            ]
+        if len(source_columns) != len(target_columns) or any(
+            column is None or column.translate(ascii_lower) not in parent_names
+            for column in target_columns
+        ):
+            continue
+        targets = [parent_names[column.translate(ascii_lower)] for column in target_columns]
+        source = ", ".join(_quote_ident(column) for column in source_columns)
+        target = ", ".join(_quote_ident(column) for column in targets)
+        hints.append(f"  {_quote_ident(table)}({source}) REFERENCES {_quote_ident(parent)}({target})")
+    return hints
+
+
 def get_schema(conn):
     lines = []
+    columns_by_table = {}
     for table in get_tables(conn):
         cols = conn.execute(f"PRAGMA table_info({_quote_ident(table)})").fetchall()
+        columns_by_table[table] = cols
         col_text = ", ".join(f"{c[1]} {c[2]}".strip() for c in cols)
         lines.append(f"{table}({col_text})")
+
+    relationships = [
+        hint for table in columns_by_table
+        for hint in _foreign_key_hints(conn, table, columns_by_table)
+    ]
+    if relationships:
+        lines.extend(["", "Declared foreign keys (join all columns of a composite key):",
+                      *relationships])
     return "\n".join(lines)
 
 def main():

@@ -88,6 +88,12 @@ sent to the configured Groq model (along with the failed SQL and error on a
 retry), so choose a database whose schema you are allowed to share. Query rows
 are displayed and exported locally. Do not point an export at the database file.
 
+Schema inspection also shows declared foreign keys, with all columns of a
+composite key grouped in order. For example, the Chinook schema includes
+`"Album"("ArtistId") REFERENCES "Artist"("ArtistId")`. The same relationship
+metadata goes to the model on both initial generation and retry, providing
+join hints without sampling rows or guessing relationships that are not declared.
+
 ## Results and automatic retry
 
 For every question the agent prints:

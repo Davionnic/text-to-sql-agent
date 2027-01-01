@@ -101,5 +101,46 @@ class ExploreTests(unittest.TestCase):
             conn.close()
 
 
+    def test_schema_reports_declared_composite_and_implicit_foreign_keys(self):
+        import sqlite3
+
+        with contextlib.closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript("""
+                CREATE TABLE "Warehouse""Stock" (
+                    "tenant id" INTEGER, "item""code" TEXT,
+                    PRIMARY KEY ("tenant id", "item""code")
+                );
+                CREATE TABLE Orders (
+                    id INTEGER, tenant INTEGER, item TEXT,
+                    FOREIGN KEY (tenant, item) REFERENCES "Warehouse""Stock"
+                );
+                CREATE TABLE Returns (
+                    tenant INTEGER, item TEXT,
+                    FOREIGN KEY (tenant, item)
+                        REFERENCES "warehouse""stock" ("tenant ID", "item""code")
+                );
+                CREATE TABLE People (
+                    id INTEGER PRIMARY KEY, boss INTEGER REFERENCES People(id)
+                );
+                CREATE TABLE Unrelated (id INTEGER, tenant INTEGER, item TEXT);
+                CREATE TABLE Broken (id INTEGER REFERENCES Missing(id));
+            """)
+            schema = explore.get_schema(conn)
+            self.assertIn(
+                '"Orders"("tenant", "item") REFERENCES "Warehouse""Stock"'
+                '("tenant id", "item""code")',
+                schema,
+            )
+            self.assertIn(
+                '"Returns"("tenant", "item") REFERENCES "Warehouse""Stock"'
+                '("tenant id", "item""code")',
+                schema,
+            )
+            self.assertIn('"People"("boss") REFERENCES "People"("id")', schema)
+            self.assertIn("Unrelated(id INTEGER, tenant INTEGER, item TEXT)", schema)
+            self.assertNotIn('"Unrelated"(', schema)
+            self.assertNotIn('"Broken"(', schema)
+            self.assertEqual(schema, explore.get_schema(conn))
+
 if __name__ == "__main__":
     unittest.main()

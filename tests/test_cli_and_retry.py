@@ -360,5 +360,44 @@ class MainTests(unittest.TestCase):
                 self.assertEqual(chain.calls, [])
                 self.assertFalse(path.exists())
 
+    def test_schema_join_hints_reach_initial_and_retry_chains(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "orders.db"
+            with contextlib.closing(sqlite3.connect(db)) as conn:
+                conn.executescript("""
+                    CREATE TABLE customers (region TEXT, id INTEGER, name TEXT,
+                                            PRIMARY KEY (region, id));
+                    CREATE TABLE orders (customer_region TEXT, customer_id INTEGER, total INTEGER,
+                        FOREIGN KEY (customer_region, customer_id) REFERENCES customers(region,id));
+                    INSERT INTO customers VALUES ('north', 1, 'right-customer'), ('south', 1, 'wrong-customer');
+                    INSERT INTO orders VALUES ('north', 1, 42);
+                """)
+            before = db.read_bytes()
+            expected_hint = (
+                '"orders"("customer_region", "customer_id") REFERENCES "customers"("region", "id")'
+            )
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "sql_agent.py"), "--db", str(db), "--schema"],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(expected_hint, result.stdout)
+
+            first = FakeChain("SELECT missing FROM orders")
+            retry = FakeChain(
+                "SELECT customers.name, orders.total FROM orders JOIN customers "
+                "ON orders.customer_region = customers.region AND orders.customer_id = customers.id"
+            )
+            code, output = self.run_main(
+                ["--db", str(db), "-q", "Who placed the order?"], first, retry,
+            )
+            self.assertEqual(code, 0, output)
+            self.assertIn(expected_hint, first.calls[0]["schema"])
+            self.assertEqual(retry.calls[0]["schema"], first.calls[0]["schema"])
+            self.assertIn("right-customer", output)
+            self.assertNotIn("wrong-customer", output)
+            self.assertIn("1 row in", output)
+            self.assertEqual(db.read_bytes(), before)
+
 if __name__ == "__main__":
     unittest.main()
