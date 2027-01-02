@@ -324,6 +324,10 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
         say(f"Invalid timeout: {e}")
         return False
 
+    if not target.is_file():
+        say(f"Database not found at {target}")
+        return False
+
     try:
         sql = generate_sql(question, schema, chain)
     except Exception as e:
@@ -336,6 +340,9 @@ def answer_question(question, schema, chain=None, retry_chain=None, csv_path=Non
         df = run_sql(sql, timeout, db_path=db_path)
     except QueryTimeoutError as e:
         say(f"Timed out: {e}")
+        return False
+    except FileNotFoundError as e:
+        say(f"Query failed: {e}")
         return False
     except Exception as e:
         label = "Blocked" if isinstance(e, UnsafeQueryError) else "Query failed"

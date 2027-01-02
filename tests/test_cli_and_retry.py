@@ -129,6 +129,18 @@ class AnswerQuestionTests(unittest.TestCase):
         self.assertIn("Could not generate SQL: rate limited", output)
         self.assertEqual(retry.calls, [])
 
+    def test_missing_or_directory_db_path_fails_without_calling_llm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for bad_db in (Path(tmp) / "missing.db", Path(tmp)):
+                chain = FakeChain("SELECT 1")
+                retry = FakeChain("SELECT 1")
+                buf = io.StringIO()
+                ok = answer_question("List rows", SCHEMA, chain, retry, out=buf, db_path=bad_db)
+                self.assertFalse(ok)
+                self.assertIn("Database not found", buf.getvalue())
+                self.assertEqual(chain.calls, [])
+                self.assertEqual(retry.calls, [])
+
     def test_results_are_saved_to_csv(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "artists.csv"
