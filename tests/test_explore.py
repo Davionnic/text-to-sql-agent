@@ -100,6 +100,22 @@ class ExploreTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_get_schema_includes_generated_columns_and_excludes_hidden(self):
+        import sqlite3
+
+        with contextlib.closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript("""
+                CREATE TABLE Items (
+                    price REAL,
+                    total REAL GENERATED ALWAYS AS (price * 1.1) STORED,
+                    label TEXT GENERATED ALWAYS AS ('item') VIRTUAL
+                );
+                CREATE VIRTUAL TABLE Docs USING fts5(title, body);
+            """)
+            schema = explore.get_schema(conn)
+        self.assertIn("Items(price REAL, total REAL, label TEXT)", schema)
+        self.assertIn("Docs(title, body)", schema)
+
 
     def test_schema_reports_declared_composite_and_implicit_foreign_keys(self):
         import sqlite3

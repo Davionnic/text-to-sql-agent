@@ -57,7 +57,8 @@ def get_schema(conn):
     lines = []
     columns_by_table = {}
     for table in get_tables(conn):
-        cols = conn.execute(f"PRAGMA table_info({_quote_ident(table)})").fetchall()
+        raw_cols = conn.execute(f"PRAGMA table_xinfo({_quote_ident(table)})").fetchall()
+        cols = [row[:6] for row in raw_cols if row[6] != 1]
         columns_by_table[table] = cols
         col_text = ", ".join(f"{c[1]} {c[2]}".strip() for c in cols)
         lines.append(f"{table}({col_text})")
