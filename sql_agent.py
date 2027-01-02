@@ -89,7 +89,10 @@ _ONE_LINE_OPENING_RE = re.compile(
     re.IGNORECASE,
 )
 _ONE_LINE_TOKEN_RE = re.compile(
-    r"""```|'(?:[^']|'')*'|"(?:[^"]|"")*"|/\*.*?\*/"""
+    r"""```|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|/\*.*?\*/"""
+)
+_MULTI_LINE_TOKEN_RE = re.compile(
+    r"""```|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|/\*.*?\*/|--[^\r\n]*"""
 )
 
 
@@ -107,6 +110,19 @@ def _extract_one_line_sql(text):
     return None
 
 
+def _extract_multi_line_sql(text):
+    """Extract SQL from the first multi-line fenced block without crossing blocks."""
+    opening = re.search(r"```[A-Za-z0-9_-]*[ \t]*\r?\n", text)
+    if not opening:
+        return None
+    rest = text[opening.end():]
+    for token in _MULTI_LINE_TOKEN_RE.finditer(rest):
+        if token.group() == "```":
+            body = rest[:token.start()]
+            return body if body.strip() else None
+    return None
+
+
 def clean_sql(text):
     if not isinstance(text, str):
         return ""
@@ -116,13 +132,9 @@ def clean_sql(text):
         re.DOTALL,
     )
     if not match:
-        # Closing fence on the same line as the SQL. Greedy so a ``` inside a
-        # string literal is kept when the real closing fence is the last one.
-        match = re.search(
-            r"```[A-Za-z0-9_-]*[ \t]*\r?\n(.*)\r?```",
-            text,
-            re.DOTALL,
-        )
+        multi_line = _extract_multi_line_sql(text)
+        if multi_line is not None:
+            return multi_line.strip().rstrip(";")
     if not match:
         one_line = _extract_one_line_sql(text)
         if one_line is not None:

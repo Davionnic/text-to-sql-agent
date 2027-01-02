@@ -118,6 +118,18 @@ class ValidateReadOnlyTests(unittest.TestCase):
             clean_sql("```sql\nSELECT '```' AS ticks```"),
             "SELECT '```' AS ticks",
         )
+        self.assertEqual(
+            clean_sql("```sql\nSELECT 1```\n\n```sql\nSELECT 2```"),
+            "SELECT 1",
+        )
+        self.assertEqual(
+            clean_sql("```sql\nSELECT 1\n``` (first)\n\n```sql\nSELECT 2\n``` (second)"),
+            "SELECT 1",
+        )
+        self.assertEqual(
+            clean_sql("```sql SELECT `a```b` FROM t```"),
+            "SELECT `a```b` FROM t",
+        )
 
     def test_clean_sql_removes_fences_from_a_one_line_query(self):
         cases = (
